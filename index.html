@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Paper Trader — Practice Trading Simulator</title>
+<style>
+  :root{
+    --bg:#0f1724; --panel:#0b1220; --accent:#4f46e5; --muted:#94a3b8; --card:#071022; --green:#16a34a; --red:#ef4444; --glass: rgba(255,255,255,0.03);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Segoe UI Mono", monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#030617 0%,#071229 100%);color:#e6eef8}
+  .app{display:flex;height:100dvh;gap:18px;padding:18px}
+  .sidebar{width:320px;background:linear-gradient(180deg,var(--panel),rgba(6,11,20,0.8));border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+  .main{flex:1;display:flex;flex-direction:column;gap:12px}
+  h1{font-size:18px;margin:0 0 6px 0}
+  .card{background:var(--card);padding:12px;border-radius:10px}
+  .cash{font-size:22px;font-weight:700;color:var(--accent)}
+  .muted{color:var(--muted);font-size:13px}
+  .stock-list{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:55vh;padding-right:6px}
+  .stock{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:var(--glass);cursor:pointer;transition:transform .08s}
+  .stock:hover{transform:translateY(-2px)}
+  .stock .left{display:flex;gap:10px;align-items:center}
+  .ticker{font-weight:700;font-family:var(--mono);width:64px}
+  .price{min-width:90px;text-align:right}
+  .change.pos{color:var(--green)} .change.neg{color:var(--red)}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px 10px;border-radius:8px;cursor:pointer}
+  button.primary{background:linear-gradient(90deg,var(--accent),#8b5cf6);border:none;color:white}
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .grid{display:grid;grid-template-columns: 1fr 1fr;gap:12px}
+  .panel-row{display:flex;gap:12px}
+  table{width:100%;border-collapse:collapse;color:#dbeafe}
+  th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px}
+  .chart{height:260px;background:linear-gradient(180deg,#031026,#07122b);border-radius:8px;padding:8px;display:flex;flex-direction:column}
+  .legend{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .small{font-size:12px;color:var(--muted)}
+  .footer{display:flex;justify-content:space-between;align-items:center;padding:10px}
+  .history{max-height:220px;overflow:auto}
+  input[type=number], input[type=text]{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;width:100%}
+  .modal{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:none;align-items:center;justify-content:center}
+  .modal.open{display:flex}
+  .modal .box{width:420px;background:linear-gradient(180deg,#061426,#07132a);padding:14px;border-radius:12px}
+  .row{display:flex;gap:8px}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .smallbtn{padding:6px 8px;border-radius:6px;font-size:13px}
+  @media(max-width:900px){ .sidebar{display:none} .app{padding:12px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar card">
+    <div>
+      <h1>Paper Trader</h1>
+      <div class="muted">Practice trading with virtual cash — realistic feel, zero risk.</div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="muted">Account Cash</div>
+          <div id="cash" class="cash">$0.00</div>
+        </div>
+        <div style="text-align:right">
+          <div class="muted">Equity</div>
+          <div id="equity" class="muted">$0.00</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button id="depositBtn" class="smallbtn">Deposit</button>
+        <button id="resetBtn" class="smallbtn">Reset</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="muted">Market Speed</div>
+        <div class="controls">
+          <select id="speed">
+            <option value="1500">Slow</option>
+            <option value="800" selected>Normal</option>
+            <option value="250">Fast</option>
+          </select>
+          <button id="pauseBtn" class="smallbtn">Pause</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:6px">
+      <div class="muted" style="margin-bottom:6px">Stocks</div>
+      <div class="stock-list card" id="stockList" aria-live="polite"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div class="muted">Selected:</div>
+        <div id="selectedTicker" style="font-weight:700;font-family:var(--mono)">—</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="muted small">Hello, Dylan — practice only.</div>
+        <button id="openTrade" class="primary">New Trade</button>
+      </div>
+    </div>
+
+    <div class="panel-row">
+      <div style="flex:1" class="card">
+        <div class="chart">
+          <div class="legend">
+            <div>
+              <div id="chartTitle" style="font-weight:700">No stock selected</div>
+              <div id="chartSub" class="small">Click a stock on the left to view price chart</div>
+            </div>
+            <div style="text-align:right">
+              <div id="currentPrice" style="font-weight:700">—</div>
+              <div id="priceChange" class="small muted">—</div>
+            </div>
+          </div>
+          <canvas id="priceChart" style="flex:1;border-radius:6px"></canvas>
+        </div>
+      </div>
+
+      <div style="width:420px" class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <div class="muted">Portfolio</div>
+            <div style="font-weight:700" id="positionsCount">0 positions</div>
+          </div>
+          <div>
+            <div class="muted">Total P/L</div>
+            <div id="totalPL" style="font-weight:700">$0.00</div>
+          </div>
+        </div>
+        <div style="max-height:240px;overflow:auto">
+          <table id="positionsTable" role="table" aria-label="Portfolio positions">
+            <thead><tr><th>Ticker</th><th>Qty</th><th>Avg</th><th>Market</th><th>P/L</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div class="muted">Order Book / Quick Trade</div>
+          <div class="muted small">Market & limit orders</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <input id="qtyInput" type="number" placeholder="Qty" value="1" min="1" />
+          <input id="priceInput" type="number" placeholder="Limit price (optional)" step="0.01" />
+          <button id="buyBtn" class="smallbtn">Buy</button>
+          <button id="sellBtn" class="smallbtn">Sell</button>
+        </div>
+        <div class="muted small">Recent trades</div>
+        <div class="history" id="historyBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="muted">Transaction History</div>
+        <div style="max-height:220px;overflow:auto;margin-top:8px">
+          <table id="txTable">
+            <thead><tr><th>Time</th><th>Action</th><th>Ticker</th><th>Qty</th><th>Price</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer card">
+      <div class="muted">This simulator does not use real money or real orders.</div>
+      <div><button id="exportBtn" class="smallbtn">Export CSV</button></div>
+    </div>
+  </main>
+</div>
+
+<!-- modal -->
+<div id="modal" class="modal" role="dialog" aria-hidden="true">
+  <div class="box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div id="modalTitle">Trade</div>
+      <div><button id="closeModal" class="smallbtn">Close</button></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="row">
+        <div style="flex:1"><label class="small muted">Ticker</label><input id="modalTicker" type="text" disabled/></div>
+        <div style="width:160px"><label class="small muted">Type</label>
+          <select id="orderType"><option value="market">Market</option><option value="limit">Limit</option></select>
+        </div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label class="small muted">Quantity</label><input id="modalQty" type="number" min="1" value="1" /></div>
+        <div style="width:160px"><label class="small muted">Price (for limit)</label><input id="modalPrice" type="number" step="0.01" /></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button id="submitBuy" class="primary">Buy</button>
+        <button id="submitSell" class="smallbtn">Sell</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===========================
+   Paper Trader simulator
+   Single-file SPA. No external libs.
+   =========================== */
+
+const STORAGE_KEY = 'paper_trader_v1';
+
+// initial sample universe
+const INITIAL_STOCKS = [
+  { ticker:'APPL', name:'Apple Inc', price: 170.00 },
+  { ticker:'TSLA', name:'Tesla Motors', price: 225.00 },
+  { ticker:'AMZN', name:'Amazon', price: 130.00 },
+  { ticker:'GME',  name:'GameStop', price: 20.00 },
+  { ticker:'NVDA', name:'NVIDIA', price: 380.00 }
+];
+
+let state = {
+  cash: 100000,
+  positions: {}, // ticker -> { qty, avgPrice }
+  transactions: [], // {time, action, ticker, qty, price}
+  stocks: {}, // ticker -> {price, history:[]}
+  selected: null,
+  running: true,
+  speed: 800
+};
+
+// helpers
+const fmt = n => n>=0 ? '$' + Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}) : '-$' + Number(Math.abs(n)).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const nowStr = ()=> new Date().toLocaleTimeString();
+
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function loadState(){
+  const s = localStorage.getItem(STORAGE_KEY);
+  if(s) {
+    try { state = JSON.parse(s); return; } catch(e){}
+  }
+  // build initial
+  state.stocks = {};
+  for(const s of INITIAL_STOCKS){
+    state.stocks[s.ticker] = { ticker:s.ticker, name:s.name, price: s.price, history: Array(80).fill(s.price) };
+  }
+  saveState();
+}
+
+// simulation: random walk with occasional jump
+function tickMarket(){
+  if(!state.running) return;
+  for(const t in state.stocks){
+    const s = state.stocks[t];
+    const last = s.price;
+    // random percent move up to ±1.6% scaled by volatility
+    const vol = 0.008 + Math.abs(Math.sin(Date.now()/700000))*0.02;
+    let changePct = (Math.random()*2 -1) * vol;
+    // occasional jump
+    if(Math.random() < 0.015) changePct += (Math.random()>0.5?1:-1)*(0.02 + Math.random()*0.08);
+    let next = Math.max(0.01, last * (1 + changePct));
+    // round
+    next = Math.round(next*100)/100;
+    s.price = next;
+    s.history.push(next);
+    if(s.history.length>200) s.history.shift();
+  }
+  saveState();
+  renderAll();
+}
+
+// UI wiring
+const cashEl = document.getElementById('cash');
+const equityEl = document.getElementById('equity');
+const stockListEl = document.getElementById('stockList');
+const selectedTickerEl = document.getElementById('selectedTicker');
+const chartTitleEl = document.getElementById('chartTitle');
+const chartSubEl = document.getElementById('chartSub');
+const currentPriceEl = document.getElementById('currentPrice');
+const priceChangeEl = document.getElementById('priceChange');
+const priceChart = document.getElementById('priceChart');
+const ctx = priceChart.getContext('2d');
+const positionsTableBody = document.querySelector('#positionsTable tbody');
+const txTableBody = document.querySelector('#txTable tbody');
+const historyBox = document.getElementById('historyBox');
+const totalPLEl = document.getElementById('totalPL');
+const positionsCountEl = document.getElementById('positionsCount');
+
+const qtyInput = document.getElementById('qtyInput');
+const priceInput = document.getElementById('priceInput');
+const buyBtn = document.getElementById('buyBtn');
+const sellBtn = document.getElementById('sellBtn');
+
+const openTrade = document.getElementById('openTrade');
+const modal = document.getElementById('modal');
+const modalTicker = document.getElementById('modalTicker');
+const modalQty = document.getElementById('modalQty');
+const modalPrice = document.getElementById('modalPrice');
+const orderType = document.getElementById('orderType');
+const submitBuy = document.getElementById('submitBuy');
+const submitSell = document.getElementById('submitSell');
+const closeModal = document.getElementById('closeModal');
+
+const speedSelect = document.getElementById('speed');
+const pauseBtn = document.getElementById('pauseBtn');
+const depositBtn = document.getElementById('depositBtn');
+const resetBtn = document.getElementById('resetBtn');
+const exportBtn = document.getElementById('exportBtn');
+
+loadState();
+state.speed = parseInt(speedSelect.value);
+
+// render functions
+function renderStockList(){
+  stockListEl.innerHTML = '';
+  for(const t of Object.keys(state.stocks)){
+    const s = state.stocks[t];
+    const tr = document.createElement('div');
+    tr.className = 'stock';
+    if(state.selected === t) tr.style.outline = '1px solid rgba(255,255,255,0.04)';
+    tr.innerHTML = `
+      <div class="left">
+        <div class="ticker">${s.ticker}</div>
+        <div style="font-size:13px;color:var(--muted)">${s.name}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="price">${fmt(s.price)}</div>
+        <div class="change ${s.history && s.history.length>1 && s.price - s.history[s.history.length-2] >=0 ? 'pos' : 'neg'} small">
+          ${s.history && s.history.length>1 ? ((s.price - s.history[s.history.length-2])>=0?'+':'') + ( (s.price - s.history[s.history.length-2]).toFixed(2) ) : ''}
+        </div>
+      </div>
+    `;
+    tr.onclick = ()=> selectTicker(s.ticker);
+    stockListEl.appendChild(tr);
+  }
+}
+
+function computeEquity(){
+  let equity = state.cash;
+  let unreal = 0;
+  for(const t in state.positions){
+    const pos = state.positions[t];
+    const m = state.stocks[t]?.price ?? 0;
+    equity += pos.qty * m;
+    unreal += (m - pos.avgPrice) * pos.qty;
+  }
+  return { equity, unreal };
+}
+
+function renderPortfolio(){
+  positionsTableBody.innerHTML = '';
+  let totalPL = 0;
+  let count = 0;
+  for(const t in state.positions){
+    const pos = state.positions[t];
+    const market = state.stocks[t]?.price ?? 0;
+    const pl = (market - pos.avgPrice) * pos.qty;
+    totalPL += pl;
+    count++;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${t}</td><td>${pos.qty}</td><td>${fmt(pos.avgPrice)}</td><td>${fmt(market)}</td><td class="${pl>=0?'pos':'neg'}">${fmt(pl)}</td>`;
+    positionsTableBody.appendChild(tr);
+  }
+  positionsCountEl.textContent = `${count} position${count===1?'':'s'}`;
+  totalPLEl.textContent = fmt(totalPL);
+}
+
+function renderTransactions(){
+  txTableBody.innerHTML = '';
+  for(let i=state.transactions.length-1;i>=0;i--){
+    const tx = state.transactions[i];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${tx.time}</td><td>${tx.action}</td><td>${tx.ticker}</td><td>${tx.qty}</td><td>${fmt(tx.price)}</td>`;
+    txTableBody.appendChild(tr);
+  }
+  historyBox.innerHTML = state.transactions.slice(-8).reverse().map(tx=>`<div style="padding:8px;border-radius:6px;background:rgba(255,255,255,0.01);margin-bottom:6px"><div style="font-weight:700">${tx.action} ${tx.ticker} ${tx.qty} @ ${fmt(tx.price)}</div><div class="small muted">${tx.time}</div></div>`).join('');
+}
+
+function renderHeader(){
+  cashEl.textContent = fmt(state.cash);
+  const eq = computeEquity();
+  equityEl.textContent = fmt(eq.equity);
+}
+
+function renderChart(){
+  if(!state.selected){ chartTitleEl.textContent = 'No stock selected'; chartSubEl.textContent = 'Click a stock on the left to view price chart'; currentPriceEl.textContent='—'; priceChangeEl.textContent='—'; ctx.clearRect(0,0,priceChart.width,priceChart.height); return;}
+  const s = state.stocks[state.selected];
+  chartTitleEl.textContent = `${s.ticker} — ${s.name}`;
+  chartSubEl.textContent = `Last ${s.history.length} points`;
+  currentPriceEl.textContent = fmt(s.price);
+  const change = s.price - s.history[Math.max(0, s.history.length-2)];
+  priceChangeEl.textContent = `${change>=0?'+':''}${change.toFixed(2)} (${(change/s.history[s.history.length-2]*100||0).toFixed(2)}%)`;
+  // draw canvas
+  const dpr = window.devicePixelRatio||1;
+  const w = priceChart.clientWidth;
+  const h = priceChart.clientHeight;
+  priceChart.width = w * dpr;
+  priceChart.height = h * dpr;
+  ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,w,h);
+  // background grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.beginPath();
+  for(let i=0;i<=4;i++){
+    ctx.moveTo(0,(h/4)*i);
+    ctx.lineTo(w,(h/4)*i);
+  }
+  ctx.stroke();
+  // plot
+  const data = s.history.slice(-Math.min(s.history.length, 120));
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const pad = (max-min)*0.08 || 1;
+  const ymin = min - pad;
+  const ymax = max + pad;
+  ctx.beginPath();
+  data.forEach((val,i)=>{
+    const x = i*(w/(data.length-1||1));
+    const y = h - ((val - ymin)/(ymax - ymin))*h;
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(79,70,229,0.95)';
+  ctx.stroke();
+  // fill
+  ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
+  const g = ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'rgba(79,70,229,0.14)');
+  g.addColorStop(1,'rgba(79,70,229,0.02)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  // reset scale transform for later draws
+  ctx.setTransform(1,0,0,1,0,0);
+}
+
+function renderAll(){
+  renderStockList();
+  renderHeader();
+  renderPortfolio();
+  renderTransactions();
+  renderChart();
+}
+
+// selection and trade logic
+function selectTicker(t){
+  state.selected = t;
+  selectedTickerEl.textContent = t;
+  modalTicker.value = t;
+  renderAll();
+}
+
+function placeOrder({action, ticker, qty, price=null, type='market'}){
+  qty = Math.floor(qty);
+  if(qty <= 0) return;
+  const marketPrice = state.stocks[ticker].price;
+  let execPrice = marketPrice;
+  if(type === 'limit' && price){
+    // simple execution: if limit is favorable relative to market, execute immediately, else queue (we will not implement queueing — keep simple)
+    if(action === 'Buy' && price >= marketPrice) execPrice = marketPrice;
+    else if(action === 'Sell' && price <= marketPrice) execPrice = marketPrice;
+    else {
+      // for learning: show as rejected (not executed) — pretend queued but not executed
+      alert('Limit order placed but not executed (simulator keeps it simple). Use market orders or set limit at/above current market for buys and at/below for sells to execute.');
+      // record as order placed but not executed? We'll just return.
+      addTransaction({time:nowStr(), action: action+' (limit placed)', ticker, qty, price});
+      return;
+    }
+  }
+  // execute
+  if(action === 'Buy'){
+    const cost = execPrice * qty;
+    if(cost > state.cash + 0.0001){ alert('Insufficient cash'); return; }
+    state.cash -= cost;
+    if(!state.positions[ticker]) state.positions[ticker] = {qty:0, avgPrice:0};
+    const pos = state.positions[ticker];
+    const newQty = pos.qty + qty;
+    pos.avgPrice = (pos.avgPrice*pos.qty + execPrice*qty) / newQty;
+    pos.qty = newQty;
+    addTransaction({time:nowStr(), action:'Buy', ticker, qty, price: execPrice});
+  } else if(action === 'Sell'){
+    const pos = state.positions[ticker];
+    if(!pos || pos.qty < qty){ alert('Not enough shares to sell'); return; }
+    const proceeds = execPrice * qty;
+    pos.qty -= qty;
+    if(pos.qty === 0) delete state.positions[ticker];
+    state.cash += proceeds;
+    addTransaction({time:nowStr(), action:'Sell', ticker, qty, price: execPrice});
+  }
+  saveState();
+  renderAll();
+}
+
+function addTransaction(tx){
+  state.transactions.push(tx);
+  if(state.transactions.length>1000) state.transactions.shift();
+}
+
+// UI events
+buyBtn.onclick = ()=> {
+  const t = state.selected;
+  if(!t){ alert('Select a stock first'); return; }
+  const qty = Number(qtyInput.value) || 0;
+  const price = Number(priceInput.value) || null;
+  placeOrder({action:'Buy', ticker:t, qty, price, type: price? 'limit':'market'});
+};
+sellBtn.onclick = ()=> {
+  const t = state.selected;
+  if(!t){ alert('Select a stock first'); return; }
+  const qty = Number(qtyInput.value) || 0;
+  const price = Number(priceInput.value) || null;
+  placeOrder({action:'Sell', ticker:t, qty, price, type: price? 'limit':'market'});
+};
+
+openTrade.onclick = ()=>{
+  if(!state.selected) { alert('Select a stock first'); return; }
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden','false');
+  modalTicker.value = state.selected;
+  modalQty.value = 1;
+  modalPrice.value = '';
+  orderType.value = 'market';
+};
+
+closeModal.onclick = ()=> { modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); };
+
+submitBuy.onclick = ()=> {
+  const t = modalTicker.value;
+  const qty = Number(modalQty.value);
+  const price = Number(modalPrice.value) || null;
+  const type = orderType.value;
+  placeOrder({action:'Buy', ticker:t, qty, price, type});
+  modal.classList.remove('open');
+};
+submitSell.onclick = ()=> {
+  const t = modalTicker.value;
+  const qty = Number(modalQty.value);
+  const price = Number(modalPrice.value) || null;
+  const type = orderType.value;
+  placeOrder({action:'Sell', ticker:t, qty, price, type});
+  modal.classList.remove('open');
+};
+
+speedSelect.onchange = ()=> {
+  state.speed = parseInt(speedSelect.value);
+  saveState();
+};
+
+pauseBtn.onclick = ()=> {
+  state.running = !state.running;
+  pauseBtn.textContent = state.running ? 'Pause' : 'Resume';
+  saveState();
+};
+
+depositBtn.onclick = ()=> {
+  const amt = Number(prompt('Deposit amount into virtual cash (e.g. 1000):','1000'));
+  if(!amt || amt<=0) return;
+  state.cash += amt;
+  addTransaction({time:nowStr(), action:'Deposit', ticker:'CASH', qty:1, price:amt});
+  saveState();
+  renderAll();
+};
+
+resetBtn.onclick = ()=> {
+  if(!confirm('Reset simulator to defaults? This clears positions and history.')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  loadState();
+  renderAll();
+};
+
+exportBtn.onclick = ()=> {
+  // export transactions CSV
+  const rows = [['time','action','ticker','qty','price'], ...state.transactions.map(t=>[t.time,t.action,t.ticker,t.qty,t.price])];
+  const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'paper_trader_transactions.csv'; a.click();
+  URL.revokeObjectURL(url);
+};
+
+// keyboard shortcuts: B buy, S sell, O open trade, Space pause
+window.addEventListener('keydown', (e)=>{
+  if(e.key==='b' || e.key==='B') buyBtn.click();
+  if(e.key==='s' || e.key==='S') sellBtn.click();
+  if(e.key==='o' || e.key==='O') openTrade.click();
+  if(e.code === 'Space'){ e.preventDefault(); pauseBtn.click(); }
+});
+
+// simulation loop
+let loopTimer = null;
+function startLoop(){
+  if(loopTimer) clearInterval(loopTimer);
+  loopTimer = setInterval(()=> tickMarket(), Math.max(80, state.speed || 800));
+}
+startLoop();
+
+// when speed changes, restart interval
+setInterval(()=>{
+  if(loopTimer) clearInterval(loopTimer);
+  if(state.running) startLoop();
+}, 1000);
+
+// initialize
+if(!state.selected) state.selected = Object.keys(state.stocks)[0];
+renderAll();
+
+</script>
+</body>
+</html>
